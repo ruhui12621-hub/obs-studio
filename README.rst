@@ -1,6 +1,26 @@
 OBS Studio <https://obsproject.com>
 ===================================
 
+Built-in FSR 1 for Windows
+--------------------------
+
+New Video Capture Device sources have FSR 1 enabled by default. Clear the
+checkbox when creating a source to keep its original size and layout.
+With the option enabled, the new scene item fits inside the current canvas
+without cropping. Its bounds are set at creation time. Existing sources
+and scenes are left unchanged.
+
+Under **Filters ¡ú Effect Filters**, choose **FSR 1 Upscaler (EASU + RCAS)**
+to add it manually. The target height follows the base canvas by default,
+with 1440p and 2160p overrides. RCAS defaults to 60. Set it to zero for
+EASU alone. HDR and inputs already at or above the target height bypass
+the shader. This does not change the recording or streaming resolution.
+
+Based on `obs-fsr1-upscaler ef2a2a1 <https://github.com/ruhui12621-hub/obs-fsr1-upscaler/tree/ef2a2a1e40c632db5f8b5818e59e4d4b54c17da4>`_.
+The built-in filter uses the original source ID and settings. Disable the
+standalone obs-fsr1 plugin before running this build to avoid duplicate
+registration.
+
 Windows audio monitoring in this fork
 -------------------------------------
 

@@ -40,8 +40,17 @@ extern struct obs_source_info upward_compressor_filter;
 extern struct obs_source_info luma_key_filter;
 extern struct obs_source_info luma_key_filter_v2;
 
+#ifdef _WIN32
+extern struct obs_source_info fsr1_filter;
+#endif
+
 bool obs_module_load(void)
 {
+#ifdef _WIN32
+	// A standalone obs-fsr1 module may already own this source ID.
+	if (!obs_get_source_output_flags(fsr1_filter.id))
+		obs_register_source(&fsr1_filter);
+#endif
 	obs_register_source(&mask_filter);
 	obs_register_source(&mask_filter_v2);
 	obs_register_source(&crop_filter);

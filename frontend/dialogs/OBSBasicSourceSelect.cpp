@@ -28,6 +28,7 @@
 #include <utility/ThumbnailView.hpp>
 
 #include <qt-wrappers.hpp>
+#include <graphics/vec2.h>
 
 #include <QList>
 #include <QMessageBox>
@@ -95,6 +96,32 @@ std::string getNewSourceName(const std::string name)
 	}
 
 	return newName;
+}
+
+constexpr const char *fsrId = "obs_fsr1_spatial";
+
+bool addCaptureUpscaler(obs_source_t *source, obs_sceneitem_t *item)
+{
+	const char *name = obs_source_get_display_name(fsrId);
+	obs_video_info video = {};
+	if (!name || !obs_get_video_info(&video))
+		return false;
+
+	OBSSourceAutoRelease filter = obs_source_create(fsrId, name, nullptr, nullptr);
+	if (!filter)
+		return false;
+
+	obs_source_filter_add(source, filter);
+	if (obs_filter_get_parent(filter) != source)
+		return false;
+
+	// Keep the entire frame visible when the input size or filter state changes.
+	vec2 size;
+	vec2_set(&size, static_cast<float>(video.base_width), static_cast<float>(video.base_height));
+	obs_sceneitem_set_bounds(item, &size);
+	obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+	obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+	return true;
 }
 
 void setupSceneItem(void *_data, obs_scene_t *scene)
@@ -239,6 +266,7 @@ OBSBasicSourceSelect::OBSBasicSourceSelect(OBSBasic *parent, undo_stack &undo_s)
 	setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
 	ui->setupUi(this);
+	ui->enableFSR1->hide();
 
 	sourceListLayout = new FlowLayout(0, 0, 0);
 	ui->existingListContainerLayout->addLayout(sourceListLayout);
@@ -883,6 +911,9 @@ void OBSBasicSourceSelect::createNew()
 	obs_data_set_int(wrapper, "item_id", obs_sceneitem_get_id(item));
 	obs_data_set_string(wrapper, "name", newName.c_str());
 	obs_data_set_bool(wrapper, "visible", visible);
+	const bool useFSR = selectedTypeId == "dshow_input" && ui->enableFSR1->isChecked() &&
+			    addCaptureUpscaler(newSource, item);
+	obs_data_set_bool(wrapper, "fsr1", useFSR);
 
 	auto redo = [sceneUuid](const std::string &data) {
 		OBSBasic *main = OBSBasic::Get();
@@ -908,6 +939,8 @@ void OBSBasicSourceSelect::createNew()
 
 		OBSSceneItem item = addResult.value();
 
+		if (obs_data_get_bool(dat, "fsr1"))
+			addCaptureUpscaler(source, item);
 		obs_sceneitem_set_id(item, static_cast<int64_t>(obs_data_get_int(dat, "item_id")));
 	};
 	undo_s.add_action(QTStr("Undo.Add").arg(QString::fromStdString(newName)), undo, redo,
@@ -1014,6 +1047,8 @@ void OBSBasicSourceSelect::sourceTypeSelected(QListWidgetItem *current, QListWid
 
 	bool isDeprecatedType = deprecatedData.toBool();
 	ui->deprecatedFrame->setVisible(isDeprecatedType);
+	ui->enableFSR1->setVisible(unversionedIdData.toString() == "dshow_input" &&
+				    obs_get_source_output_flags(fsrId) != 0);
 
 	if (unversionedIdData.toString().compare(kRecentTypeId) == 0) {
 		ui->sourceSelectTitle->setText(QTStr("Basic.SourceSelect.Recent"));

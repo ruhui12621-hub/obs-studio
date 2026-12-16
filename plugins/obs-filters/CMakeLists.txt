@@ -37,7 +37,7 @@ include(cmake/rnnoise.cmake)
 
 if(OS_WINDOWS)
   configure_file(cmake/windows/obs-module.rc.in obs-filters.rc)
-  target_sources(obs-filters PRIVATE obs-filters.rc)
+  target_sources(obs-filters PRIVATE obs-filters.rc fsr1-filter.c)
 endif()
 
 set_target_properties_obs(obs-filters PROPERTIES FOLDER plugins PREFIX "")

@@ -1,0 +1,94 @@
+// FidelityFX Super Resolution Sample
+//
+// Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files(the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and / or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions :
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 sizeIn;
+uniform float2 stepOut;
+uniform float strength;
+sampler_state pt {Filter = Point; AddressU = Clamp; AddressV = Clamp;};
+struct VertData { float4 pos : POSITION; float2 uv : TEXCOORD0; };
+VertData VS(VertData v) {v.pos=mul(float4(v.pos.xyz,1.0),ViewProj);return v;}
+float lum(float3 v){return dot(v,float3(0.5,1.0,0.5));}
+float3 edge(float w,float a,float b,float c,float d,float e){
+ float2 g=float2(d-b,e-a);
+ float2 z=saturate(abs(g)/max(max(abs(float2(d,e)-c),abs(c-float2(b,a))),0.000001));
+ return float3(g,dot(z,z))*w;
+}
+float4 tap(float2 off,float2 axis,float2 extent,float lob,float3 color){
+ float2 v=float2(dot(off,axis),dot(off,float2(-axis.y,axis.x)))*extent;
+ float d=min(dot(v,v),1.0/lob);
+ float b=0.4*d-1.0;
+ float a=lob*d-1.0;
+ return float4(color,1.0)*((1.5625*b*b-0.5625)*a*a);
+}
+float4 Easu(VertData v):TARGET{
+ float2 p=v.uv*sizeIn-0.5;
+ float2 t=frac(p);
+ float2 base=floor(p)+0.5;
+ float3 b=image.Sample(pt,(base+float2(0,-1))/sizeIn).rgb;
+ float3 c=image.Sample(pt,(base+float2(1,-1))/sizeIn).rgb;
+ float3 e=image.Sample(pt,(base+float2(-1,0))/sizeIn).rgb;
+ float3 f=image.Sample(pt,(base+float2(0,0))/sizeIn).rgb;
+ float3 g=image.Sample(pt,(base+float2(1,0))/sizeIn).rgb;
+ float3 h=image.Sample(pt,(base+float2(2,0))/sizeIn).rgb;
+ float3 i=image.Sample(pt,(base+float2(-1,1))/sizeIn).rgb;
+ float3 j=image.Sample(pt,(base+float2(0,1))/sizeIn).rgb;
+ float3 k=image.Sample(pt,(base+float2(1,1))/sizeIn).rgb;
+ float3 l=image.Sample(pt,(base+float2(2,1))/sizeIn).rgb;
+ float3 n=image.Sample(pt,(base+float2(0,2))/sizeIn).rgb;
+ float3 o=image.Sample(pt,(base+float2(1,2))/sizeIn).rgb;
+ float3 grad=edge((1-t.x)*(1-t.y),lum(b),lum(e),lum(f),lum(g),lum(j))+
+edge(t.x*(1-t.y),lum(c),lum(f),lum(g),lum(h),lum(k))+
+edge((1-t.x)*t.y,lum(f),lum(i),lum(j),lum(k),lum(n))+
+edge(t.x*t.y,lum(g),lum(j),lum(k),lum(l),lum(o));
+ float2 axis=dot(grad.xy,grad.xy)<0.000030517578125 ? float2(1,0):normalize(grad.xy);
+ float q=grad.z*grad.z*0.25;
+ float2 extent=float2(1.0+(1.0/max(abs(axis.x),abs(axis.y))-1.0)*q,1.0-0.5*q);
+ float lob=0.5-0.29*q;
+ float4 acc=tap(float2(0,-1)-t,axis,extent,lob,b)+
+tap(float2(1,-1)-t,axis,extent,lob,c)+
+tap(float2(-1,0)-t,axis,extent,lob,e)+
+tap(float2(0,0)-t,axis,extent,lob,f)+
+tap(float2(1,0)-t,axis,extent,lob,g)+
+tap(float2(2,0)-t,axis,extent,lob,h)+
+tap(float2(-1,1)-t,axis,extent,lob,i)+
+tap(float2(0,1)-t,axis,extent,lob,j)+
+tap(float2(1,1)-t,axis,extent,lob,k)+
+tap(float2(2,1)-t,axis,extent,lob,l)+
+tap(float2(0,2)-t,axis,extent,lob,n)+
+tap(float2(1,2)-t,axis,extent,lob,o);
+ return float4(clamp(acc.rgb/acc.a,min(min(f,g),min(j,k)),max(max(f,g),max(j,k))),image.Sample(pt,v.uv).a);
+}
+float4 Rcas(VertData v):TARGET{
+ float2 dx=float2(stepOut.x,0);
+ float2 dy=float2(0,stepOut.y);
+ float3 b=image.Sample(pt,v.uv-dy).rgb;
+ float3 d=image.Sample(pt,v.uv-dx).rgb;
+ float4 e=image.Sample(pt,v.uv);
+ float3 f=image.Sample(pt,v.uv+dx).rgb;
+ float3 h=image.Sample(pt,v.uv+dy).rgb;
+ float3 lo=min(min(b,d),min(f,h));
+ float3 hi=max(max(b,d),max(f,h));
+ float3 limit=max(-min(lo,e.rgb)/max(4*hi,0.000001),(max(hi,e.rgb)-1.0)/max(4-4*lo,0.000001));
+ float w=clamp(max(max(limit.r,limit.g),limit.b),-0.1875,0.0)*strength;
+ return float4(saturate((e.rgb+w*(b+d+f+h))/(1+4*w)),e.a);
+}
+technique Draw {pass {vertex_shader=VS(v);pixel_shader=Easu(v);}}
+technique Sharp {pass {vertex_shader=VS(v);pixel_shader=Rcas(v);}}
