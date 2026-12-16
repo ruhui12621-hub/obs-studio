@@ -13,7 +13,12 @@
 #define do_log(level, format, ...) \
 	blog(level, "[audio monitoring: '%s'] " format, obs_source_get_name(monitor->source), ##__VA_ARGS__)
 
-#define warn(format, ...) do_log(LOG_WARNING, format, ##__VA_ARGS__)
+/* Log the initial failure once, not every retry while a headset is unplugged. */
+#define warn(format, ...) \
+	do { \
+		if (!monitor->retry_after_ns) \
+			do_log(LOG_WARNING, format, ##__VA_ARGS__); \
+	} while (0)
 #define info(format, ...) do_log(LOG_INFO, format, ##__VA_ARGS__)
 #define debug(format, ...) do_log(LOG_DEBUG, format, ##__VA_ARGS__)
 
@@ -27,6 +32,8 @@ ACTUALLY_DEFINE_GUID(IID_IAudioRenderClient, 0xF294ACFC, 0x3146, 0x4483, 0xA7, 0
 
 struct audio_monitor {
 	obs_source_t *source;
+	char *device_id;
+	uint64_t retry_after_ns;
 	IAudioClient *client;
 	IAudioRenderClient *render;
 
@@ -164,7 +171,7 @@ static bool audio_monitor_init_wasapi(struct audio_monitor *monitor)
 	}
 
 	IMMDevice *device = NULL;
-	const char *const id = obs->audio.monitoring_device_id;
+	const char *const id = monitor->device_id;
 	if (strcmp(id, "default") == 0) {
 		hr = immde->lpVtbl->GetDefaultAudioEndpoint(immde, eRender, eConsole, &device);
 	} else {
@@ -256,9 +263,6 @@ fail:
 
 static void audio_monitor_free_for_reconnect(struct audio_monitor *monitor)
 {
-	if (monitor->client)
-		monitor->client->lpVtbl->Stop(monitor->client);
-
 	if (monitor->render) {
 		monitor->render->lpVtbl->Release(monitor->render);
 		monitor->render = NULL;
@@ -275,6 +279,26 @@ static void audio_monitor_free_for_reconnect(struct audio_monitor *monitor)
 
 	deque_free(&monitor->delay_buffer);
 	da_free(monitor->buf);
+}
+
+/* Keep a monitor registered even if its endpoint is absent at startup.
+ * Retry only on active audio and avoid a COM lookup on every audio block. */
+static bool ensure_audio_client(struct audio_monitor *monitor)
+{
+	if (monitor->client)
+		return true;
+
+	if (os_gettime_ns() < monitor->retry_after_ns)
+		return false;
+
+	if (audio_monitor_init_wasapi(monitor)) {
+		monitor->retry_after_ns = 0;
+		return true;
+	}
+
+	audio_monitor_free_for_reconnect(monitor);
+	monitor->retry_after_ns = os_gettime_ns() + 5000000000ULL;
+	return false;
 }
 
 static void on_audio_playback(void *param, obs_source_t *source, const struct audio_data *audio_data, bool muted)
@@ -296,9 +320,8 @@ static void on_audio_playback(void *param, obs_source_t *source, const struct au
 		goto unlock;
 	}
 
-	if (!monitor->client && !audio_monitor_init_wasapi(monitor)) {
-		goto free_for_reconnect;
-	}
+	if (!ensure_audio_client(monitor))
+		goto unlock;
 
 	success = audio_resampler_resample(monitor->resampler, resample_data, &resample_frames, &ts_offset,
 					   (const uint8_t *const *)audio_data->data, (uint32_t)audio_data->frames);
@@ -360,14 +383,8 @@ static inline void audio_monitor_free(struct audio_monitor *monitor)
 		obs_source_remove_audio_capture_callback(monitor->source, on_audio_playback, monitor);
 	}
 
-	if (monitor->client)
-		monitor->client->lpVtbl->Stop(monitor->client);
-
-	safe_release(monitor->client);
-	safe_release(monitor->render);
-	audio_resampler_destroy(monitor->resampler);
-	deque_free(&monitor->delay_buffer);
-	da_free(monitor->buf);
+	audio_monitor_free_for_reconnect(monitor);
+	bfree(monitor->device_id);
 }
 
 extern bool devices_match(const char *id1, const char *id2);
@@ -396,7 +413,10 @@ static bool audio_monitor_init(struct audio_monitor *monitor, obs_source_t *sour
 
 	InitializeSRWLock(&monitor->playback_mutex);
 
-	return audio_monitor_init_wasapi(monitor);
+	/* A device switch can replace the global ID while a callback is retrying. */
+	monitor->device_id = bstrdup(id);
+	ensure_audio_client(monitor);
+	return true;
 }
 
 static void audio_monitor_init_final(struct audio_monitor *monitor)
@@ -441,7 +461,6 @@ void audio_monitor_reset(struct audio_monitor *monitor)
 	ReleaseSRWLockExclusive(&monitor->playback_mutex);
 
 	if (success) {
-		obs_source_t *source = monitor->source;
 		audio_monitor_free(monitor);
 		*monitor = new_monitor;
 		audio_monitor_init_final(monitor);

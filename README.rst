@@ -1,6 +1,23 @@
 OBS Studio <https://obsproject.com>
 ===================================
 
+Windows audio monitoring in this fork
+-------------------------------------
+
+After Windows assigns a new endpoint ID to a headset, OBS can show active
+audio meters while monitoring stays silent. The log may report
+``Failed to get device: 80070490``.
+
+When a profile loads, this fork checks the saved endpoint and its stable ID
+against active playback devices. If neither works, it uses the saved name
+only when exactly one active device matches it. A failed first connection
+also stays registered so changing the monitoring device can restore playback
+without toggling monitoring on each source.
+
+The default device selection and Windows volume settings are left alone.
+If the device name changed or several outputs have the same name, select the
+intended monitoring device in OBS. This change is specific to this fork.
+
 .. image:: https://github.com/obsproject/obs-studio/actions/workflows/push.yaml/badge.svg?branch=master
    :alt: OBS Studio Build Status - GitHub Actions
    :target: https://github.com/obsproject/obs-studio/actions/workflows/push.yaml?query=branch%3Amaster

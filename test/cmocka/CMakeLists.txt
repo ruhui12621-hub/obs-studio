@@ -28,3 +28,9 @@ target_include_directories(test_os_path PRIVATE ${CMOCKA_INCLUDE_DIR})
 target_link_libraries(test_os_path PRIVATE OBS::libobs ${CMOCKA_LIBRARIES})
 
 add_test(test_os_path ${CMAKE_CURRENT_BINARY_DIR}/test_os_path)
+
+if(OS_WINDOWS)
+  add_executable(test_monitoring_device ../win/monitoring-device.cpp)
+  target_link_libraries(test_monitoring_device PRIVATE OBS::libobs)
+  add_test(NAME test_monitoring_device COMMAND test_monitoring_device)
+endif()
