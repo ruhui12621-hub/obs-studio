@@ -4,11 +4,14 @@ on:
   push:
     paths-ignore:
       - '**.md'
+      - '.github/ruhui/**'
+      - '.github/workflows/ruhui-release.yaml'
     branches:
       - master
       - 'release/**'
     tags:
       - '*'
+      - '!*-ruhui.*'
 permissions:
   contents: write
 jobs:

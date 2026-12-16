@@ -1,0 +1,77 @@
+name: Windows x64 Release
+on:
+  push:
+    tags: ['*-ruhui.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'ruhui12621-hub/obs-studio'
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Configure and compile OBS with browser sources and virtual camera
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          # The x86 helper build also reads git describe. Mark the checkout locally only.
+          git tag "33.0.3-ruhui-$($env:GITHUB_SHA.Substring(0,9))" HEAD
+          cmake -S . -B build_x64 -G 'Visual Studio 17 2022' -A x64 -T v143 -DENABLE_BROWSER=ON -DVIRTUALCAM_GUID=A3FCE0F5-3493-419F-958A-ABA1250EC20B
+          cmake --build build_x64 --config Release --parallel 3 -- /p:CL_MPCount=3 /v:minimal
+          cmake --install build_x64 --config Release --prefix "$PWD/.github/ruhui/stage"
+      - name: Validate files and package Windows x64
+        working-directory: .github/ruhui
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Get-ChildItem stage -Recurse -Filter *.pdb -File | Remove-Item
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          $env:Path = "${env:ProgramFiles(x86)}\NSIS;$env:Path"
+          ./pack.ps1
+          7z a -tzip -mx=5 OBS-Studio-Windows-x64.zip ./stage/*
+          7z t OBS-Studio-Windows-x64.zip
+          Get-FileHash OBS-Studio-Windows-x64* -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: windows-x64
+          path: |
+            .github/ruhui/OBS-Studio-Windows-x64-Setup.exe
+            .github/ruhui/OBS-Studio-Windows-x64.zip
+            .github/ruhui/SHA256SUMS.txt
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: windows-x64
+      - name: Verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then tag="33.0.3-ruhui.run$GITHUB_RUN_NUMBER"; fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "OBS Studio $tag · Windows x64" \
+            --notes "本 Fork 的未签名构建，包含 Windows 音频监听修复和内置 FSR 1。安装前请关闭 OBS，备份场景和配置，移走独立 obs-fsr1 插件。Setup 会替换标准路径中的旧版。ZIP 可解压使用。未配置官方平台登录密钥。源码提交 $GITHUB_SHA" \
+            OBS-Studio-Windows-x64-Setup.exe OBS-Studio-Windows-x64.zip SHA256SUMS.txt
