@@ -46,6 +46,9 @@ static enum gs_color_space fsr_space(void *data, size_t count, const enum gs_col
 {
 	struct fsr1_data *filter = data;
 	obs_source_t *target = obs_filter_get_target(filter->src);
+	/* EASU and RCAS output encoded SDR. Let OBS convert it for HDR canvases. */
+	if (filter->input_height && filter->output_height > filter->input_height)
+		return GS_CS_SRGB;
 	return target ? obs_source_get_color_space(target, count, spaces) : GS_CS_SRGB;
 }
 
