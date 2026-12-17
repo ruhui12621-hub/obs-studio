@@ -85,5 +85,5 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" != tag ]]; then tag="33.0.3-ruhui.run$GITHUB_RUN_NUMBER"; fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "OBS Studio $tag · Windows x64" \
-            --notes "本 Fork 的未签名构建，包含 Windows 音频监听修复和内置 FSR 1。安装前请关闭 OBS，备份场景和配置，移走独立 obs-fsr1 插件。Setup 会替换标准路径中的旧版。ZIP 可解压使用。未配置官方平台登录密钥。源码提交 $GITHUB_SHA" \
+            --notes "本 Fork 的未签名构建，包含 Windows 音频监听修复和内置 FSR 1。已禁用官方更新与修复，启动时跳过新版提示。可从帮助菜单的发行说明查看本仓库版本。安装前请关闭 OBS，备份场景和配置，移走独立 obs-fsr1 插件。Setup 会替换标准路径中的旧版。ZIP 可解压使用。未配置官方平台登录密钥。源码提交 $GITHUB_SHA" \
             OBS-Studio-Windows-x64-Setup.exe OBS-Studio-Windows-x64.zip SHA256SUMS.txt
