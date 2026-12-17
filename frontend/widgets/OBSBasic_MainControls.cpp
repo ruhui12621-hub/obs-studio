@@ -383,6 +383,9 @@ void OBSBasic::on_actionCheckForUpdates_triggered()
 void OBSBasic::on_actionRepair_triggered()
 {
 #if defined(_WIN32)
+	if (App()->IsUpdaterDisabled())
+		return;
+
 	ui->actionCheckForUpdates->setEnabled(false);
 	ui->actionRepair->setEnabled(false);
 
@@ -461,8 +464,12 @@ void OBSBasic::on_actionShowWhatsNew_triggered()
 
 void OBSBasic::on_actionReleaseNotes_triggered()
 {
+#ifdef _WIN32
+	const QUrl url(QStringLiteral("https://github.com/ruhui12621-hub/obs-studio/releases"));
+#else
 	QString addr("https://github.com/obsproject/obs-studio/releases");
 	QUrl url(QString("%1/%2").arg(addr, obs_get_version_string()), QUrl::TolerantMode);
+#endif
 	QDesktopServices::openUrl(url);
 }
 

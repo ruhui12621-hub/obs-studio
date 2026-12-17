@@ -1,6 +1,15 @@
 OBS Studio <https://obsproject.com>
 ===================================
 
+Windows updates
+---------------
+
+This fork skips the official OBS update check and What's New panel at startup,
+even with automatic updates enabled in an existing profile. Official update
+and repair actions are disabled. Use **Help > Release Notes** to open this
+fork's `GitHub Releases <https://github.com/ruhui12621-hub/obs-studio/releases>`_
+and choose a Windows build manually.
+
 Built-in FSR 1 for Windows
 --------------------------
 

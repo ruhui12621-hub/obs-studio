@@ -1405,7 +1405,12 @@ bool OBSApp::IsPortableMode()
 
 bool OBSApp::IsUpdaterDisabled()
 {
+#ifdef _WIN32
+	// Official update and repair manifests would replace this fork with upstream OBS.
+	return true;
+#else
 	return opt_disable_updater;
+#endif
 }
 
 bool OBSApp::IsMissingFilesCheckDisabled()

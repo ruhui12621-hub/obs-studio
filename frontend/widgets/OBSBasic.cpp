@@ -1258,8 +1258,8 @@ void OBSBasic::OnFirstLoad()
 	OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);
 
 #ifdef WHATSNEW_ENABLED
-	/* Attempt to load init screen if available */
-	if (cef) {
+	/* The upstream What's New feed is independent of the update timer. */
+	if (cef && !App()->IsUpdaterDisabled()) {
 		WhatsNewInfoThread *wnit = new WhatsNewInfoThread();
 		connect(wnit, &WhatsNewInfoThread::Result, this, &OBSBasic::ReceivedIntroJson, Qt::QueuedConnection);
 

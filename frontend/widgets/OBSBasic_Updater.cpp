@@ -203,6 +203,10 @@ void OBSBasic::TimedCheckForUpdates()
 void OBSBasic::CheckForUpdates(bool manualUpdate)
 {
 #if _WIN32
+	// A channel change can request a check without going through the timer.
+	if (App()->IsUpdaterDisabled())
+		return;
+
 	ui->actionCheckForUpdates->setEnabled(false);
 	ui->actionRepair->setEnabled(false);
 
