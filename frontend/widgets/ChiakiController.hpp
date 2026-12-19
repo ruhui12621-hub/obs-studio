@@ -16,7 +16,6 @@ inline void StartChiakiController()
 {
 	const QDir bin(QCoreApplication::applicationDirPath());
 	QString path = qEnvironmentVariable("CHIAKI_CONTROLLER_EXE");
-	bool bundle = qEnvironmentVariableIsSet("CHIAKIFORGE_CONTROLLER");
 	if (path.isEmpty()) {
 		const QDir root(bin.absoluteFilePath("../../../"));
 		QFile manifest(root.filePath("manifest.json"));
@@ -33,7 +32,6 @@ inline void StartChiakiController()
 			blog(LOG_WARNING, "ChiakiForge controller missing or checksum mismatch");
 			return;
 		}
-		bundle = true;
 	}
 
 	const QFileInfo exe(path);
@@ -49,10 +47,6 @@ inline void StartChiakiController()
 	auto env = QProcessEnvironment::systemEnvironment();
 	for (const auto *key : {"QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH"})
 		env.remove(key);
-	if (bundle) {
-		env.insert("SDL_XINPUT_ENABLED", "0");
-		env.insert("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "0x054c/0x0ce6");
-	}
 	child.setProcessEnvironment(env);
 	if (!child.startDetached())
 		blog(LOG_WARNING, "Could not start Chiaki controller: %s", qUtf8Printable(child.errorString()));
