@@ -3,6 +3,11 @@ on:
   push:
     tags: ['*-ruhui.*']
   workflow_dispatch:
+    inputs:
+      notify_only:
+        description: Request ChiakiForge sync without building or publishing
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -10,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.repository == 'ruhui12621-hub/obs-studio'
+    if: github.repository == 'ruhui12621-hub/obs-studio' && !inputs.notify_only
     runs-on: windows-2025-vs2026
     timeout-minutes: 90
     defaults:
@@ -87,3 +92,28 @@ jobs:
             --title "OBS Studio $tag · Windows x64" \
             --notes "连接 chiaki-ng-controller 后，普通全屏投影支持移动鼠标显示控制栏、左键拖动模拟触控板，静止 3 秒后隐藏。窗口投影和多画面投影不受影响。本 Fork 的未签名构建，包含 Windows 音频监听修复和内置 FSR 1。已禁用官方更新与修复，启动时跳过新版提示。可从帮助菜单的发行说明查看本仓库版本。安装前请关闭 OBS，备份场景和配置，移走独立 obs-fsr1 插件。Setup 会替换标准路径中的旧版。ZIP 可解压使用。未配置官方平台登录密钥。源码提交 $GITHUB_SHA" \
             OBS-Studio-Windows-x64-Setup.exe OBS-Studio-Windows-x64.zip SHA256SUMS.txt
+
+  notify:
+    needs: publish
+    if: >-
+      always() && !cancelled() && github.repository == 'ruhui12621-hub/obs-studio' &&
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.notify_only && github.ref == 'refs/heads/master'))
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # No checkout, artifacts, user-supplied parameters or release write access.
+      - name: Request a fresh comparison in ChiakiForge
+        env:
+          GH_TOKEN: ${{ secrets.CHIAKIFORGE_DISPATCH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::CHIAKIFORGE_DISPATCH_TOKEN missing. ChiakiForge will use its scheduled check."
+            echo "Scheduled sync only. No dispatch sent." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --method POST repos/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml/dispatches -f ref=main
+          echo "Requested [ChiakiForge sync](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)." >> "$GITHUB_STEP_SUMMARY"
