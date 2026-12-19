@@ -1,6 +1,16 @@
 OBS Studio <https://obsproject.com>
 ===================================
 
+Windows controller integration
+------------------------------
+
+On first load OBS starts chiaki-ng-controller in the ChiakiForge bundle.
+For separate installations set the Windows user environment variable
+``CHIAKI_CONTROLLER_EXE`` to the full path of the new ``chiaki.exe`` before
+starting OBS. Without either, OBS runs on its own. Closing the last linked
+OBS instance asks the connected PS5 to rest. A manually started Chiaki
+session stays independent.
+
 Windows updates
 ---------------
 

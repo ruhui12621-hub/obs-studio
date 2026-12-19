@@ -58,6 +58,7 @@
 #include <qt-wrappers.hpp>
 #ifdef _WIN32
 #include "WindowsMonitoringDevice.hpp"
+#include "ChiakiController.hpp"
 #endif
 
 #include <QActionGroup>
@@ -1256,6 +1257,9 @@ void OBSBasic::OBSInit()
 void OBSBasic::OnFirstLoad()
 {
 	OnEvent(OBS_FRONTEND_EVENT_FINISHED_LOADING);
+#ifdef _WIN32
+	StartChiakiController();
+#endif
 
 #ifdef WHATSNEW_ENABLED
 	/* The upstream What's New feed is independent of the update timer. */
