@@ -11,6 +11,10 @@
 #include <QScreen>
 #include <QWindow>
 
+#ifdef _WIN32
+#include "ProjectorControls.hpp"
+#endif
+
 #include "moc_OBSProjector.cpp"
 
 static QList<OBSProjector *> multiviewProjectors;
@@ -88,6 +92,10 @@ OBSProjector::OBSProjector(QWidget *widget, obs_source_t *source_, int monitor, 
 		obs_source_inc_showing(source);
 	}
 
+#ifdef _WIN32
+	if (type != ProjectorType::Multiview)
+		new ProjectorControls(this);
+#endif
 	ready = true;
 
 	if (monitor == -1) {
