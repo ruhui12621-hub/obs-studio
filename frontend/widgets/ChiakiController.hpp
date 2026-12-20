@@ -10,21 +10,26 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 
-// The launcher supplies the verified absolute path. Direct starts of the
-// portable bundle can also use the fixed layout and its executable digest.
+// A bundle owns its Chiaki path. Separately installed OBS can opt in by environment.
 inline void StartChiakiController()
 {
 	const QDir bin(QCoreApplication::applicationDirPath());
-	QString path = qEnvironmentVariable("CHIAKI_CONTROLLER_EXE");
-	if (path.isEmpty()) {
-		const QDir root(bin.absoluteFilePath("../../../"));
-		QFile manifest(root.filePath("manifest.json"));
-		if (!QFileInfo::exists(root.filePath("ChiakiForge.exe")) || !manifest.open(QIODevice::ReadOnly))
+	const QDir root(QDir::cleanPath(bin.absoluteFilePath("../../..")));
+	QString path;
+	QFile manifest(root.filePath("manifest.json"));
+	if (bin == QDir(root.filePath("OBS/bin/64bit")) && manifest.exists()) {
+		if (!manifest.open(QIODevice::ReadOnly) || manifest.size() > 65536) {
+			blog(LOG_WARNING, "Cannot read ChiakiForge manifest");
 			return;
-
-		const auto hashes = QJsonDocument::fromJson(manifest.readAll()).object().value("executables").toObject();
+		}
+		const auto bundle = QJsonDocument::fromJson(manifest.readAll()).object();
+		if (bundle.value("format").toString() != "ChiakiForge/1") {
+			blog(LOG_WARNING, "Invalid ChiakiForge manifest");
+			return;
+		}
+		const auto hashes = bundle.value("executables").toObject();
 		const auto expected = hashes.value("Chiaki").toString().toLatin1().toLower();
-		path = root.filePath("Chiaki/chiaki-ng-Win/chiaki.exe");
+		path = QDir::cleanPath(root.filePath("Chiaki/chiaki-ng-Win/chiaki.exe"));
 		QFile file(path);
 		QCryptographicHash hash(QCryptographicHash::Sha256);
 		if (expected.size() != 64 || !file.open(QIODevice::ReadOnly) || !hash.addData(&file) ||
@@ -32,6 +37,10 @@ inline void StartChiakiController()
 			blog(LOG_WARNING, "ChiakiForge controller missing or checksum mismatch");
 			return;
 		}
+	} else {
+		path = qEnvironmentVariable("CHIAKI_CONTROLLER_EXE");
+		if (path.isEmpty())
+			return;
 	}
 
 	const QFileInfo exe(path);

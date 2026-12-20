@@ -156,6 +156,8 @@ class ProjectorControls final : public QObject {
 			pipe.abort();
 			retry.stop();
 		} else if (pipe.state() == QLocalSocket::UnconnectedState) {
+			if (!retry.isActive())
+				retry.start();
 			pipe.connectToServer(controllerPipe());
 		}
 	}
@@ -178,14 +180,14 @@ protected:
 	{
 		const auto type = event->type();
 		if (type == QEvent::Show || type == QEvent::WindowStateChange) {
-			retry.start();
 			QTimer::singleShot(0, this, [this] { poll(); });
 		}
 		if (type == QEvent::Hide || type == QEvent::Close || !eligible()) {
-			if (online) {
+			retry.stop();
+			if (online)
 				reset();
+			if (pipe.state() != QLocalSocket::UnconnectedState)
 				pipe.abort();
-			}
 			return false;
 		}
 		if (!online)
@@ -249,7 +251,11 @@ public:
 			else hideBar();
 		});
 		connect(&heartbeat, &QTimer::timeout, this, [this] { sendState(); });
-		connect(&pipe, &QLocalSocket::disconnected, this, [this] { reset(); });
+		connect(&pipe, &QLocalSocket::disconnected, this, [this] {
+			reset();
+			if (eligible())
+				retry.start();
+		});
 		connect(&pipe, &QLocalSocket::readyRead, this, [this] {
 			if (online || pipe.bytesAvailable() < 3)
 				return;
@@ -258,6 +264,7 @@ public:
 				return;
 			}
 			tracking = view->hasMouseTracking();
+			retry.stop();
 			online = true;
 			view->setMouseTracking(true);
 			hideBar();
